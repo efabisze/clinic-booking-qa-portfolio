@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Book an appointment – Demo Clinic</title>
+  <style>
+    body { font-family: system-ui, sans-serif; background: #f4f7f6; color: #1a1a1a; margin: 0; }
+    main { max-width: 480px; margin: 48px auto; background: #fff; padding: 32px; border-radius: 8px;
+           box-shadow: 0 1px 4px rgba(0,0,0,.12); }
+    h1 { font-size: 1.5rem; margin-top: 0; }
+    .field { margin-bottom: 16px; }
+    label { display: block; font-weight: 600; margin-bottom: 4px; }
+    .hint { font-weight: 400; color: #555; }
+    input, select, textarea { width: 100%; box-sizing: border-box; padding: 10px; font-size: 1rem;
+                              border: 1px solid #6b6b6b; border-radius: 4px; font-family: inherit; }
+    [aria-invalid="true"] { border-color: #b00020; }
+    .row { display: flex; gap: 12px; }
+    .row .field { flex: 1; }
+    .error { color: #b00020; font-size: .875rem; margin-top: 4px; min-height: 1em; }
+    button { width: 100%; padding: 12px; font-size: 1rem; font-weight: 600; color: #fff;
+             background: #00695c; border: 0; border-radius: 4px; cursor: pointer; }
+    button:disabled { background: #5a6b68; }
+    button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible {
+      outline: 3px solid #f0b400; outline-offset: 2px; }
+    #result { margin-top: 20px; padding: 12px; border-radius: 4px; }
+    #result.booked { background: #e6f4ea; color: #0d652d; }
+    #result.unavailable { background: #fce8e6; color: #a50e0e; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Book an appointment</h1>
+    <form id="booking-form" novalidate>
+      <div class="field">
+        <label for="patientName">Patient name</label>
+        <input id="patientName" name="patientName" autocomplete="name" aria-describedby="patientName-error">
+        <div class="error" id="patientName-error"></div>
+      </div>
+      <div class="row">
+        <div class="field">
+          <label for="dateOfBirth">Date of birth <span class="hint">(YYYY-MM-DD)</span></label>
+          <input id="dateOfBirth" name="dateOfBirth" autocomplete="bday" aria-describedby="dateOfBirth-error">
+          <div class="error" id="dateOfBirth-error"></div>
+        </div>
+        <div class="field">
+          <label for="email">Email</label>
+          <input id="email" name="email" type="email" autocomplete="email" aria-describedby="email-error">
+          <div class="error" id="email-error"></div>
+        </div>
+      </div>
+      <div class="field">
+        <label for="appointmentType">Appointment type</label>
+        <select id="appointmentType" name="appointmentType" aria-describedby="appointmentType-error">
+          <option value="">Choose…</option>
+          <option value="annual-physical">Annual physical</option>
+          <option value="follow-up">Follow-up visit</option>
+          <option value="telehealth">Telehealth</option>
+        </select>
+        <div class="error" id="appointmentType-error"></div>
+      </div>
+      <div class="row">
+        <div class="field">
+          <label for="date">Date <span class="hint">(YYYY-MM-DD)</span></label>
+          <input id="date" name="date" aria-describedby="date-error">
+          <div class="error" id="date-error"></div>
+        </div>
+        <div class="field">
+          <label for="time">Time</label>
+          <select id="time" name="time" aria-describedby="time-error">
+            <option value="">Choose…</option>
+          </select>
+          <div class="error" id="time-error"></div>
+        </div>
+      </div>
+      <div class="field">
+        <label for="reason">Reason for visit <span class="hint">(optional, max 500 characters)</span></label>
+        <textarea id="reason" name="reason" rows="3" aria-describedby="reason-error"></textarea>
+        <div class="error" id="reason-error"></div>
+      </div>
+      <button type="submit" id="book">Book appointment</button>
+    </form>
+    <div id="result" role="status" aria-live="polite"></div>
+  </main>
+  <script>
+    const form = document.getElementById('booking-form');
+    const result = document.getElementById('result');
+    const button = document.getElementById('book');
+    const timeSelect = document.getElementById('time');
+    const fields = ['patientName', 'dateOfBirth', 'email', 'appointmentType', 'date', 'time', 'reason'];
+
+    // Times come from the API so the UI and server never disagree.
+    fetch('/api/slots').then((r) => r.json()).then(({ times }) => {
+      for (const t of times) timeSelect.add(new Option(t, t));
+    });
+
+    function clearErrors() {
+      for (const f of fields) {
+        document.getElementById(f + '-error').textContent = '';
+        document.getElementById(f).removeAttribute('aria-invalid');
+      }
+    }
+
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      clearErrors();
+      result.className = '';
+      result.textContent = '';
+      button.disabled = true;
+      button.textContent = 'Booking…';
+      const body = Object.fromEntries(new FormData(form));
+      try {
+        const res = await fetch('/api/appointments', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(body),
+        });
+        const data = await res.json();
+        if (res.status === 422) {
+          for (const err of data.errors) {
+            const input = document.getElementById(err.field);
+            if (input) input.setAttribute('aria-invalid', 'true');
+            const slot = document.getElementById(err.field + '-error');
+            if (slot) slot.textContent = err.message;
+          }
+          const first = document.querySelector('[aria-invalid="true"]');
+          if (first) first.focus();
+        } else if (res.status === 409) {
+          result.className = 'unavailable';
+          result.textContent = data.message;
+        } else {
+          result.className = 'booked';
+          result.textContent = `Appointment booked for ${data.date} at ${data.time}. Confirmation ${data.id}`;
+        }
+      } catch {
+        result.className = 'unavailable';
+        result.textContent = 'Something went wrong. Please try again.';
+      } finally {
+        button.disabled = false;
+        button.textContent = 'Book appointment';
+      }
+    });
+  </script>
+</body>
+</html>

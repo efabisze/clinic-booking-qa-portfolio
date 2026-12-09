@@ -1,0 +1,33 @@
+# Whole stack in containers:
+#   docker compose up --build --exit-code-from tests tests   # app + Playwright suite
+#   docker compose run --rm k6                               # app + k6 load test
+services:
+  demo-app:
+    build:
+      context: .
+      dockerfile: Dockerfile.app
+    ports:
+      - "3000:3000"
+
+  tests:
+    build: .
+    environment:
+      BASE_URL: http://demo-app:3000
+    depends_on:
+      demo-app:
+        condition: service_healthy
+    volumes:
+      - ./playwright-report:/tests/playwright-report
+      - ./test-results:/tests/test-results
+
+  k6:
+    image: grafana/k6:latest
+    command: run /perf/booking-load.js
+    environment:
+      BASE_URL: http://demo-app:3000
+    depends_on:
+      demo-app:
+        condition: service_healthy
+    volumes:
+      - ./perf:/perf
+    working_dir: /
