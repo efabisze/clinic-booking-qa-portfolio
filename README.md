@@ -52,6 +52,110 @@ perf/booking-load.js       k6 load test with thresholds
 - **Accessibility beyond axe.** axe runs on the initial page, the error state and the confirmation state. Separate tests check `aria-invalid` and `aria-describedby` error announcements, the live region for results, and a keyboard-only booking.
 - **Realistic load, with performance gates.** In the k6 test, 25 virtual patients race for random slots, so conflicts really happen. k6 is told that 409 is an expected answer, and each conflict is counted. The build fails if p95 latency goes over 300 ms, more than 1% of requests error, or business checks drop below 99%.
 
+## How it works
+
+### The Playwright tests
+
+Every test uses the same four building blocks:
+
+| Piece | File | Job |
+|---|---|---|
+| **Config** | `playwright.config.ts` | Starts the demo app before the run (`webServer`), sets `baseURL`, and splits tests into three projects: `api`, `ui`, `a11y` |
+| **Fixtures** | `src/fixtures.ts` | Hands each test ready-made helpers: `bookingPage`, `appointments` (API client) and `makeAxeBuilder` |
+| **Page object / API client** | `src/pages/BookingPage.ts`, `src/api/AppointmentsClient.ts` | Hide the "how" (locators, URLs) so the tests read as the "what" |
+| **Data builders** | `src/data/bookings.ts` | `aBooking()` returns a valid booking in a free slot. Tests override only the field they care about. |
+
+One test, start to finish:
+
+```ts
+// tests/ui/booking.spec.ts
+test('tells the patient when the slot was just taken', async ({ bookingPage, appointments }) => {
+  //                                                           ^ fixtures: Playwright builds these for each test
+  const booking = aBooking();          // 1. Data: a valid booking in a slot no other test will touch
+  await appointments.book(booking);    // 2. Arrange through the API: someone else books the slot first (fast, no UI)
+
+  await bookingPage.book({ ...booking, patientName: 'Second Patient' });
+  //                                   // 3. Act through the UI: the page object fills the form and clicks "Book appointment"
+
+  await expect(bookingPage.result)     // 4. Assert what the patient sees. expect() retries until it passes or
+    .toHaveText('That time is already booked. Please choose another.'); //    times out, so no manual waits are needed
+});
+// (beforeEach has already opened /book and waited for the time list to load.)
+```
+
+How each project checks the app:
+
+- **`api`** talks to the server directly with Playwright's `request` context, with no browser. It checks status codes (201, 409, 422, 404), the response body, and that private fields are absent. The validation rules sit in one table, and a loop turns each row into its own named test.
+- **`ui`** drives Chromium through the page object. `page.route()` intercepts the browser's calls to the API, so tests can **delay** a response (to see the "Booking…" state) or **fail** it (to see the error message) without changing the app.
+- **`a11y`** runs axe-core, which scans the live page for WCAG 2.1 AA problems such as missing labels or low contrast. It scans three states: empty, showing errors, and confirmed. axe can't judge everything, so other tests check things a screen-reader or keyboard user depends on: error messages linked to their fields (`aria-describedby`), the result being announced (`aria-live`), and the whole form working without a mouse.
+
+**Parallel runs and test data.** Playwright runs tests in several worker processes at once, all against one app, and a slot can only be booked once. `uniqueSlot()` reads `TEST_WORKER_INDEX` so each worker uses its own block of days and hands out that block's slots in order. A test that needs an exact time, like the 09:00 boundary, calls `freshDay()` to take a whole unused day.
+
+### The k6 load test
+
+k6 runs JavaScript that simulates many users at once. Each simulated user is a **virtual user (VU)**, and each VU runs the `default` function in a loop.
+
+```js
+// perf/booking-load.js (key parts)
+stages: [
+  { duration: '10s', target: 10 },  // ramp from 0 to 10 patients over 10 s (warm-up)
+  { duration: '30s', target: 25 },  // climb to 25 and hold (the actual load)
+  { duration: '10s', target: 0 },   // ramp down (lets in-flight requests finish)
+],
+thresholds: {                       // pass/fail rules: if any is broken, k6 exits non-zero and CI goes red
+  http_req_failed: ['rate<0.01'],             // under 1% of requests fail
+  http_req_duration: ['p(95)<300', 'p(99)<800'], // 95% of requests under 300 ms, 99% under 800 ms
+  booking_create_duration: ['p(95)<250'],     // stricter limit just for creating a booking
+  business_errors: ['rate<0.01'],             // the response was fast, but was it correct?
+  checks: ['rate>0.99'],                      // over 99% of check() assertions pass
+},
+```
+
+Each iteration, one VU:
+1. **Books** a random type, weekday and time. With 25 VUs picking randomly, some pick a slot that's already taken.
+2. **Reads** the booking back, and **cancels** about 20% of them, which frees slots just as real cancellations do.
+3. **Pauses** 0.5–1 second ("think time"), because real users don't fire requests nonstop.
+
+Details worth knowing:
+- **A 409 isn't a failure here.** `http.setResponseCallback(http.expectedStatuses(200, 201, 204, 409))` tells k6 that "slot already taken" is a correct answer. Without it, every conflict would count as a failed request. Conflicts are counted in their own `slot_conflicts` metric.
+- **`check()`** works like an assertion that doesn't stop the test: it records pass or fail, for example "date of birth not returned".
+- **Custom metrics.** `Trend` records timings (`booking_create_duration`), `Rate` records a share (`business_errors`), and `Counter` records a count (`slot_conflicts`).
+- **`tags: { name: ... }`** groups requests like `/api/appointments/abc-123` under one name. Otherwise every appointment ID would show up as a separate URL in the results.
+- **`handleSummary()`** writes the results table that appears on the GitHub Actions run page, plus a JSON file with every metric.
+
+**Reading the results:** p95 is the response time that 95% of requests beat. It's a better measure than the average, because one slow outlier can't hide behind many fast requests.
+
+### Docker
+
+Two images, joined by Docker Compose:
+
+| Image | Built from | Contains |
+|---|---|---|
+| `demo-app` | `Dockerfile.app` (`node:24-alpine`) | Just the app. It's small, runs as a non-root user, and has a `HEALTHCHECK` that requests `/api/health` every 5 s |
+| `tests` | `Dockerfile` (`mcr.microsoft.com/playwright`) | Playwright's official image, which already includes the browsers and their system libraries, plus this project's code |
+
+```yaml
+# docker-compose.yml (key parts)
+services:
+  demo-app:                           # the service name doubles as the hostname on Compose's private network
+  tests:
+    environment:
+      BASE_URL: http://demo-app:3000  # the tests reach the app by name; with BASE_URL set, the config skips starting its own copy
+    depends_on:
+      demo-app:
+        condition: service_healthy    # don't start until the app's HEALTHCHECK passes, so no early "connection refused"
+    volumes:
+      - ./playwright-report:/tests/playwright-report  # copy the HTML report back to your machine
+  k6:
+    image: grafana/k6:latest          # official k6 image, nothing to build
+```
+
+Details worth knowing:
+- **The dependencies layer is cached.** The `Dockerfile` copies `package.json` and `package-lock.json` and runs `npm ci` **before** copying the tests. Changing a test then doesn't reinstall every package on the next build.
+- **The Playwright image version must match the library version** (`v1.65.2` both in the `Dockerfile` and in `package.json`). If they differ, Playwright can't find the browsers.
+- **Why the service is called `demo-app` and not `app`:** `.app` is a real web domain that browsers must load over HTTPS. Chrome applied that rule to a host named `app` and refused the plain-HTTP connection. A hostname that isn't a real domain avoids it.
+- **`--exit-code-from tests`** makes `docker compose up` return the test container's exit code, so CI fails when a test fails.
+
 ## Running it
 
 Needs Node 24+.
