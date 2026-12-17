@@ -185,6 +185,21 @@ docker compose run --rm k6                               # app + k6 load test
 
 Point the suite at any deployed copy of the app with `BASE_URL=https://… npm test`.
 
+## AI-assisted workflow (Claude Code)
+
+The repo is set up so that Claude Code follows the same rules a human contributor would:
+
+| Piece | File | What it does |
+|---|---|---|
+| Project guide | `CLAUDE.md` | Conventions Claude must follow: locators by role or label, `aBooking()` data, no fixed waits, privacy checks, and what "done" means |
+| Skills | `.claude/skills/` | `/new-api-test <rule>` adds data-driven and boundary tests. `/new-page-object <page>` builds an accessible page object and fixture. `/triage-failure` reproduces a failure, classifies it (app bug / test bug / flaky / environment) and proposes the smallest fix. |
+| Subagent | `.claude/agents/test-reviewer.md` | A read-only senior-SDET reviewer that checks changed tests for flakiness, assertions that can't fail and coverage gaps, and reports by severity |
+| Exploratory testing (MCP) | `.mcp.json`, `.claude/skills/explore-and-draft/` | The Playwright MCP server gives Claude a real browser, limited to the local app. `/explore-and-draft` runs a short exploratory session (boundary inputs, state changes, keyboard-only use, console and network errors), writes a session sheet and bug reports, then turns gaps into tests in the page-object style |
+| GitHub workflow | `.claude/skills/ship-pr/` | `/ship-pr` runs the type-check and tests, gets the reviewer subagent's verdict, writes a QA-style PR description, opens the PR with `gh`, watches CI and triages failures. Pushing, opening and merging PRs always need a human yes. |
+| Hook | `.claude/hooks/typecheck.mjs` | After Claude edits a `.ts` file, runs `tsc --noEmit` and sends any errors straight back, so broken code is fixed before it piles up |
+
+AI writes the first draft. The same rules, type-check and repeat runs (`--repeat-each`) that apply to any test decide whether it's kept.
+
 ## CI
 
 Every push and pull request runs three jobs in parallel:

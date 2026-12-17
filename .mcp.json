@@ -1,0 +1,15 @@
+{
+  "mcpServers": {
+    "playwright": {
+      "command": "node",
+      "args": [
+        "node_modules/@playwright/mcp/cli.js",
+        "--isolated",
+        "--browser", "chrome",
+        "--codegen", "typescript",
+        "--allowed-origins", "http://localhost:3000",
+        "--output-dir", "test-results/mcp"
+      ]
+    }
+  }
+}

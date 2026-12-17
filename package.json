@@ -16,6 +16,7 @@
   "license": "MIT",
   "devDependencies": {
     "@axe-core/playwright": "^4.14.1",
+    "@playwright/mcp": "0.0.87",
     "@playwright/test": "^1.65.2",
     "@types/node": "^26.6.11",
     "typescript": "^7.0.2"
