@@ -33,7 +33,7 @@ This is a Playwright + TypeScript test framework for the demo clinic booking app
 - Docker: if `@playwright/test` is bumped, the image tag in `Dockerfile` must match it.
 
 ## Claude setup in this repo
-- Skills in `.claude/skills/`: `/new-api-test`, `/new-page-object`, `/triage-failure`, `/explore-and-draft` (exploratory session in a real browser), `/ship-pr` (gates, review, PR, CI watch; user-invoked only).
+- Skills in `.claude/skills/`: `/new-api-test`, `/new-page-object`, `/triage-failure`, `/explore-changes` (explores only the behavior the branch's `app/` diff changes, and reports what its tests miss), `/ship-pr` (gates, review, PR, CI watch; user-invoked only).
 - MCP: `.mcp.json` defines a `playwright` server (pinned `@playwright/mcp` dev dependency, isolated Chrome profile, limited to `http://localhost:3000`). Use it for exploration only. Committed tests are written by hand in the page-object style, never pasted from generated code.
 - GitHub: use the `gh` CLI. Read commands are allowed. `git push`, `gh pr create` and `gh pr merge` always ask first, and Claude never merges.
 - Subagent `test-reviewer` (`.claude/agents/`): ask it to review new or changed tests before a PR.
