@@ -18,7 +18,7 @@ Triage the failure: $ARGUMENTS
    - **App bug:** the app breaks a rule documented in the README or tests.
    - **Test bug:** a wrong expectation, a brittle locator, or a missing wait for data.
    - **Flaky:** passes sometimes. Name the race condition.
-   - **Environment:** port in use, browsers not installed, wrong `BASE_URL`, or a Docker image/library version mismatch.
+   - **Environment:** port in use, a reused long-lived app (`npm run app`, an exploration session) still holding bookings from earlier runs, browsers not installed, wrong `BASE_URL`, or a Docker image/library version mismatch.
 4. **Propose the smallest fix** that follows CLAUDE.md. Never "fix" a test by loosening its assertion, adding `waitForTimeout`, or adding retries. If it's an app bug, write it up as a bug report (steps, expected, actual) and don't change the test.
 5. **Report** in this format:
    `Test | Category | Root cause | Evidence | Fix`.

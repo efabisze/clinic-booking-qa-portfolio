@@ -8,6 +8,7 @@ This is a Playwright + TypeScript test framework for the demo clinic booking app
 - `npm run typecheck`: must pass before any change is done.
 - `npx playwright test --repeat-each=5 --workers=4 <file>`: use this to prove a new test isn't flaky.
 - `npm run perf`: k6, which needs the app running (`npm run app`) and k6 installed.
+- Tests need a fresh app instance. Outside CI, Playwright reuses an app already on the port, and its old bookings collide with `freshDay()`/`uniqueSlot()`. Stop any `npm run app` first, or set `PORT=3001`.
 
 ## Layout
 - `app/`: the system under test. Change it only when a task is about the app itself, never to make a test pass.

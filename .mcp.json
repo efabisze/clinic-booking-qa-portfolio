@@ -8,7 +8,7 @@
         "--browser", "chrome",
         "--codegen", "typescript",
         "--allowed-origins", "http://localhost:3000",
-        "--output-dir", "test-results/mcp"
+        "--output-dir", ".mcp-output"
       ]
     }
   }

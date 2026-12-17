@@ -7,7 +7,7 @@ argument-hint: [page or charter, e.g. "/book: error handling and keyboard use"; 
 Run a time-boxed exploratory session. Charter: $ARGUMENTS (default: `/book`, all behavior).
 
 ## 1. Set up
-- Make sure the app is running: `GET http://localhost:3000/api/health` should return `{"status":"ok"}`. If it doesn't, start `npm run app` in the background.
+- Make sure the app is running: `GET http://localhost:3000/api/health` should return `{"status":"ok"}`. If it doesn't, start `npm run app` in the background, and remember that you started it.
 - Use only the `playwright` MCP tools (`browser_navigate`, `browser_snapshot`, `browser_click`, `browser_type`, `browser_select_option`, `browser_press_key`, `browser_network_requests`, `browser_console_messages`). Stay on `http://localhost:3000`.
 - Read `tests/` first, so you know what's already covered and can spend the session on what isn't.
 
@@ -35,4 +35,4 @@ For each gap or bug, draft a test that follows CLAUDE.md:
 
 The MCP server can generate Playwright code (`--codegen typescript`). Use it as a starting point only, and rewrite it into the page-object style. Raw generated code isn't allowed in `tests/`.
 
-Write the drafts to the spec files, then run `npm run typecheck` and the affected project with `--repeat-each=3`. A test that fails because of a real app bug is marked with `test.fail()` and a comment linking it to the bug. Finish with the list of tests added and the run results.
+Write the drafts to the spec files, then run `npm run typecheck` and the affected project with `--repeat-each=3`. Never run the tests against the app you explored: it still holds the bookings from the session, and `freshDay()`/`uniqueSlot()` hand out the same dates on every run, so tests would collide with them. Stop the app you started in step 1 first, or run the tests with `PORT=3001` set so Playwright starts a fresh app on another port. A test that fails because of a real app bug is marked with `test.fail()` and a comment linking it to the bug. Finish with the list of tests added and the run results.
