@@ -11,6 +11,7 @@ Open a pull request for the current branch. Title: $ARGUMENTS (if empty, write o
 1. `git status --short` and `git branch --show-current`. Refuse to work on `main`. Say what is uncommitted and ask before committing it.
 2. Run `npm run typecheck` and `npm test`. For new or changed specs, also run `npx playwright test <files> --repeat-each=3`.
 3. Ask the **test-reviewer** subagent to review the branch (`git diff main...HEAD`). Any *blocker* stops the PR. List any *should-fix* items for the user.
+4. If the branch changes anything under `app/`, run the `/explore-changes` steps (through step 5, the report). A *not ready* verdict stops the PR. Otherwise carry its coverage table into the PR body. Skip this step when `app/` is untouched.
 
 ## 2. Open the PR: ask the user first
 - Show the title and body below, then **ask for a yes** before running `git push -u origin HEAD` and `gh pr create --base main --title "<title>" --body-file <tmp file>`.
@@ -21,6 +22,7 @@ Open a pull request for the current branch. Title: $ARGUMENTS (if empty, write o
   ## How it was tested
   - Typecheck: pass · Suites: <api/ui/a11y counts> · Repeat runs: <files ×3>
   - Reviewer: <verdict, should-fix items addressed or deferred>
+  - Change exploration: <coverage table from /explore-changes, or "no app changes">
   ## Risk
   <what could break, what isn't covered>
   ```
